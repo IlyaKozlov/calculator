@@ -75,7 +75,7 @@ def test_update_page(main_page: MainePage):
     history_page: PageHistory = main_page.open_history()
     history_page.wait_for_screen(res)
     new_main_page = history_page.reload()
-    new_main_page.click_expression("2 + 2 = ")
+    new_main_page.click_expression("2 + 7 = ")
 
 
 

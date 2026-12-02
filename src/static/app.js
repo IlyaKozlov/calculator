@@ -12,17 +12,8 @@ let operation = null;
 let waitingForSecondValue = false;
 let lastExpression = '';
 let historyItems = [];
+let isAuthenticated = false;
 
-function getSessionId() {
-  let sessionId = sessionStorage.getItem('calculator-session-id');
-  if (!sessionId) {
-    sessionId = crypto.randomUUID();
-    sessionStorage.setItem('calculator-session-id', sessionId);
-  }
-  return sessionId;
-}
-
-const sessionId = getSessionId();
 
 function render() {
   displayValue.textContent = currentValue || '0';
@@ -38,6 +29,17 @@ function formatNumber(value) {
 
 function showError(message) {
   errorMessage.textContent = message;
+}
+
+function updateAccessControls() {
+  operatorButtons.forEach((button) => {
+    const restricted = ['*', '/'].includes(button.dataset.operation);
+    button.disabled = restricted && !isAuthenticated;
+    button.title = button.disabled ? 'Доступно после входа' : '';
+  });
+  const historyButton = document.querySelector('#history-button');
+  historyButton.disabled = !isAuthenticated;
+  historyButton.title = historyButton.disabled ? 'История доступна после входа' : '';
 }
 
 
@@ -66,7 +68,7 @@ function getHistoryResult(firstNumber, operation, secondNumber) {
 
 async function loadHistory() {
   try {
-    const params = new URLSearchParams({ session_id: sessionId });
+    const params = new URLSearchParams();
     if (historyOperationFilter.value) params.set('operation', historyOperationFilter.value);
     const response = await fetch(`/history?${params}`);
     if (!response.ok) throw new Error('Не удалось загрузить историю');
@@ -113,6 +115,10 @@ function inputDecimal() {
 }
 
 function chooseOperation(nextOperation) {
+  if (['*', '/'].includes(nextOperation) && !isAuthenticated) {
+    showError('Войдите, чтобы использовать умножение и деление');
+    return;
+  }
   showError('');
   if (!currentValue && firstValue === null) return;
   if (firstValue !== null && !waitingForSecondValue) calculate(false);
@@ -133,7 +139,6 @@ async function calculate(showResult = true) {
         firstNumber: firstValue,
         secondNumber: secondValue,
         operation,
-        sessionId,
       }),
     });
     if (!response.ok) {
@@ -181,7 +186,7 @@ historyOperationFilter.addEventListener('change', loadHistory);
 
 document.querySelector('#clear-history').addEventListener('click', async () => {
   try {
-    const response = await fetch(`/history?session_id=${encodeURIComponent(sessionId)}`, {
+    const response = await fetch('/history', {
       method: 'DELETE',
     });
     if (!response.ok) throw new Error('Не удалось очистить историю');
@@ -193,6 +198,10 @@ document.querySelector('#clear-history').addEventListener('click', async () => {
 });
 
 document.querySelectorAll('[data-view]').forEach((tab) => tab.addEventListener('click', () => {
+  if (tab.dataset.view === 'history-view' && !isAuthenticated) {
+    showError('Войдите, чтобы открыть историю');
+    return;
+  }
   document.querySelectorAll('.view').forEach((view) => {
     view.hidden = view.id !== tab.dataset.view;
   });
@@ -208,6 +217,101 @@ document.addEventListener('keydown', (event) => {
   else if (event.key === 'Backspace') document.querySelector('[data-action="backspace"]').click();
 });
 
+async function authenticate(url, form) {
+  const response = await fetch(url, {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(Object.fromEntries(new FormData(form))),
+  });
+  if (!response.ok) {
+    const data = await response.json();
+    throw new Error(data.detail || 'Ошибка авторизации');
+  }
+  return response.json();
+}
+
+function switchAuthTab(formId) {
+  document.querySelectorAll('.auth-form').forEach((form) => {
+    form.hidden = form.id !== formId;
+  });
+  document.querySelectorAll('[data-auth-view]').forEach((tab) => {
+    const isActive = tab.dataset.authView === formId;
+    tab.classList.toggle('is-active', isActive);
+    tab.setAttribute('aria-selected', String(isActive));
+  });
+}
+
+function openAuth() {
+  const authView = document.querySelector('#auth-view');
+  authView.hidden = false;
+  switchAuthTab('login-form');
+  document.querySelector('#auth-button').setAttribute('aria-expanded', 'true');
+  document.querySelector('#auth-error').textContent = '';
+  document.querySelector('#login-form input[name="username"]').focus();
+}
+
+function closeAuth() {
+  document.querySelector('#auth-view').hidden = true;
+  document.querySelector('#auth-button').setAttribute('aria-expanded', 'false');
+}
+
+function setAuthenticatedUser(user) {
+  isAuthenticated = true;
+  updateAccessControls();
+  document.querySelector('#current-user').textContent = `Пользователь: ${user.username}`;
+  document.querySelector('#logout-button').hidden = false;
+  document.querySelector('#auth-button').textContent = 'Аккаунт';
+  closeAuth();
+  loadHistory();
+}
+
+function setAnonymousUser() {
+  isAuthenticated = false;
+  updateAccessControls();
+  document.querySelector('#calculator-button').click();
+  document.querySelector('#current-user').textContent = 'Вы не вошли';
+  document.querySelector('#logout-button').hidden = true;
+  document.querySelector('#auth-button').textContent = 'Войти';
+}
+
+async function checkAuth() {
+  const response = await fetch('/auth/me');
+  if (response.ok) setAuthenticatedUser(await response.json());
+  else setAnonymousUser();
+}
+
+document.querySelector('#auth-button').addEventListener('click', openAuth);
+document.querySelectorAll('[data-auth-view]').forEach((tab) => {
+  tab.addEventListener('click', () => {
+    switchAuthTab(tab.dataset.authView);
+    document.querySelector('#auth-error').textContent = '';
+  });
+});
+document.querySelector('#close-auth-button').addEventListener('click', closeAuth);
+document.querySelector('#auth-view').addEventListener('click', (event) => {
+  if (event.target === event.currentTarget) closeAuth();
+});
+document.querySelector('#login-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  try { setAuthenticatedUser(await authenticate('/auth/login', event.currentTarget)); }
+  catch (error) { document.querySelector('#auth-error').textContent = error.message; }
+});
+document.querySelector('#register-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  try { setAuthenticatedUser(await authenticate('/auth/register', event.currentTarget)); }
+  catch (error) { document.querySelector('#auth-error').textContent = error.message; }
+});
+document.querySelector('#logout-button').addEventListener('click', async () => {
+  await fetch('/auth/logout', {method: 'POST'});
+  setAnonymousUser();
+  historyItems = [];
+  renderHistory();
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !document.querySelector('#auth-view').hidden) closeAuth();
+});
+
 render();
 renderHistory();
-loadHistory();
+updateAccessControls();
+checkAuth();

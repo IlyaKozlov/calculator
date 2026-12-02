@@ -9,10 +9,43 @@
 <body>
   <main class="calculator" aria-label="Калькулятор">
     <header class="calculator__header">
-      <h1>Калькулятор</h1>
-      <img class="calculator__icon" src="/static/icon.png" alt="" aria-hidden="true">
+      <div class="calculator__brand">
+        <img class="calculator__icon" src="/static/icon.png" alt="" aria-hidden="true">
+        <h1>Калькулятор</h1>
+      </div>
+      <button id="auth-button" class="auth-button" type="button" aria-controls="auth-view" aria-expanded="false">
+        Войти
+      </button>
     </header>
 
+    <section id="auth-view" class="auth-modal" hidden aria-labelledby="auth-title" role="dialog" aria-modal="true">
+      <div class="auth-modal__content">
+        <button id="close-auth-button" class="auth-modal__close" type="button" aria-label="Закрыть окно">×</button>
+        <h2 id="auth-title">Вход и регистрация</h2>
+        <nav class="auth-tabs" aria-label="Авторизация">
+          <button class="auth-tab is-active" type="button" data-auth-view="login-form">Вход</button>
+          <button class="auth-tab" type="button" data-auth-view="register-form">Регистрация</button>
+        </nav>
+        <div class="auth-forms">
+          <form id="login-form" class="auth-form">
+            <h3>Вход</h3>
+            <input name="username" placeholder="Логин" minlength="3" required>
+            <input name="password" type="password" placeholder="Пароль" minlength="8" required>
+            <button type="submit">Войти</button>
+          </form>
+          <form id="register-form" class="auth-form" hidden>
+            <h3>Регистрация</h3>
+            <input name="username" placeholder="Логин" minlength="3" required>
+            <input name="password" type="password" placeholder="Пароль (от 8 символов)" minlength="8" required>
+            <button type="submit">Зарегистрироваться</button>
+          </form>
+        </div>
+        <p id="auth-error" class="error"></p>
+      </div>
+    </section>
+
+    <section id="app-view">
+    <div class="account-bar"><span id="current-user">Вы не вошли</span><button id="logout-button" type="button" hidden>Выйти</button></div>
     <nav class="tabs" aria-label="Разделы приложения">
       <button id="calculator-button" class="tab is-active" type="button" data-view="calculator-view">Калькулятор</button>
       <button id="history-button" class="tab" type="button" data-view="history-view">История</button>
@@ -69,6 +102,7 @@
       </label>
       <p id="empty-history" class="history__empty">Операций пока нет</p>
       <ul id="history-list" class="history__list" aria-live="polite"></ul>
+    </section>
     </section>
   </main>
   <script src="/static/app.js"></script>
